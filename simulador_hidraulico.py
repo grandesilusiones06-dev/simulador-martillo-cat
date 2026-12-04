@@ -2,7 +2,7 @@ import streamlit as st
 import streamlit.components.v1 as components
 
 st.set_page_config(
-    page_title="CAT 395 PRO SIMULATOR - Circuito Pluma A2/B2",
+    page_title="CAT 395 DIGITAL TWIN - Simulador Hidráulico 3D",
     layout="wide",
     initial_sidebar_state="collapsed",
 )
@@ -18,567 +18,409 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
-html_cat_pro = """
+html_twin = """
 <!DOCTYPE html>
 <html lang="es">
 <head>
 <meta charset="UTF-8">
 <style>
-    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', system-ui, sans-serif; user-select: none; }
-    body { background: #090a0d; color: #f8fafc; height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
+    @import url('https://googleapis.com');
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Inter', sans-serif; user-select: none; }
+    body { background: #121418; color: #f8fafc; height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
 
-    /* TOP HUD CATERPILLAR */
-    .hud-bar {
-        height: 42px; background: linear-gradient(180deg, #1e2025 0%, #111215 100%);
-        border-bottom: 3px solid #FFCD11; display: flex; align-items: center; justify-content: space-between; padding: 0 16px;
-        box-shadow: 0 4px 15px rgba(0,0,0,0.8); z-index: 20;
+    /* TOP BAR */
+    .topbar {
+        height: 40px; background: #181a20; border-bottom: 3px solid #FFCD11;
+        display: flex; align-items: center; justify-content: space-between; padding: 0 16px;
     }
-    .brand { display: flex; align-items: center; gap: 10px; font-weight: 900; font-size: 15px; letter-spacing: 1px; }
-    .cat-box { background: #FFCD11; color: #000; padding: 2px 8px; font-weight: 900; border-radius: 2px; }
-    .hud-metrics { display: flex; gap: 12px; font-size: 11px; }
-    .hud-pill { background: #000; border: 1px solid #333; padding: 3px 10px; border-radius: 4px; color: #94a3b8; }
-    .hud-pill b { color: #FFCD11; font-family: monospace; font-size: 12px; }
+    .brand { display: flex; align-items: center; gap: 10px; font-family: 'Chakra Petch', sans-serif; font-size: 15px; font-weight: 700; }
+    .cat-pill { background: #FFCD11; color: #000; padding: 2px 8px; border-radius: 3px; font-weight: 900; }
+    .top-controls { display: flex; align-items: center; gap: 12px; font-size: 11px; }
+    .rpm-box { background: #0c0d10; border: 1px solid #333; padding: 3px 10px; border-radius: 4px; display: flex; align-items: center; gap: 8px; }
+    .rpm-box b { color: #FFCD11; font-family: 'Chakra Petch', sans-serif; }
 
-    /* MAIN VIEWPORT: LEFT SCHEMATIC + RIGHT 3D GAME WORLD */
-    .viewport { display: grid; grid-template-columns: 1.05fr 1.15fr; height: 56vh; border-bottom: 4px solid #1f2229; }
-    .pane { position: relative; overflow: hidden; }
-    .pane-iso { background: #f8fafc; border-right: 3px solid #000; }
-    .pane-3d { background: #1a2436; }
-
-    .badge-title {
-        position: absolute; top: 8px; left: 8px; z-index: 10;
-        background: rgba(12, 14, 18, 0.9); color: #FFCD11; border-left: 4px solid #FFCD11;
-        padding: 4px 10px; font-size: 11px; font-weight: 800; letter-spacing: 0.5px; border-radius: 0 4px 4px 0;
-        box-shadow: 0 2px 8px rgba(0,0,0,0.5);
+    /* 3-COLUMN DIGITAL TWIN LAYOUT (EXACTLY LIKE REFERENCE PHOTO) */
+    .workspace {
+        height: calc(100vh - 40px);
+        display: grid;
+        grid-template-columns: 270px 1.15fr 1fr;
+        gap: 6px;
+        padding: 6px;
+        background: #0d0e12;
     }
-    .iso-legend {
+
+    /* 1. LEFT PANEL: OPERATOR CONTROLS & JOYSTICKS */
+    .left-console {
+        background: linear-gradient(180deg, #1e2128 0%, #14161b 100%);
+        border: 1px solid #2e323d; border-top: 3px solid #FFCD11; border-radius: 8px;
+        padding: 10px; display: flex; flex-direction: column; justify-content: space-between;
+    }
+    .sec-title {
+        font-family: 'Chakra Petch', sans-serif; font-size: 11px; font-weight: 700; color: #FFCD11;
+        text-transform: uppercase; letter-spacing: 0.5px; border-bottom: 1px solid #2c303a; padding-bottom: 4px; margin-bottom: 6px;
+    }
+    .joys-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .joy-card {
+        background: #121419; border: 1px solid #2b2f3a; border-radius: 8px; padding: 8px 4px;
+        display: flex; flex-direction: column; align-items: center;
+    }
+    .joy-name { font-size: 9.5px; font-weight: 800; color: #e2e8f0; margin-bottom: 4px; text-align: center; }
+    .joy-pad {
+        width: 82px; height: 82px; border-radius: 50%;
+        background: radial-gradient(circle, #2a2e38 20%, #090a0d 85%);
+        border: 2px solid #475569; position: relative; cursor: grab;
+        box-shadow: inset 0 4px 12px #000;
+    }
+    .joy-pad:active { cursor: grabbing; border-color: #FFCD11; }
+    .joy-knob {
+        width: 26px; height: 26px; border-radius: 50%;
+        background: radial-gradient(circle at 35% 35%, #FFCD11, #b48600);
+        border: 2px solid #fff; position: absolute; top: 26px; left: 26px;
+        box-shadow: 0 3px 8px rgba(0,0,0,0.9); pointer-events: none;
+    }
+    .joy-sub { font-size: 8.5px; color: #94a3b8; text-align: center; margin-top: 5px; line-height: 1.2; }
+
+    /* TRAVEL LEVERS */
+    .travel-box { background: #121419; border: 1px solid #2b2f3a; border-radius: 8px; padding: 8px; }
+    .levers-row { display: flex; justify-content: space-around; align-items: center; margin-top: 4px; }
+    .lever-col { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 9px; color: #cbd5e1; }
+    input[type=range].v-slider {
+        writing-mode: bt-lr; -webkit-appearance: slider-vertical;
+        width: 14px; height: 64px; accent-color: #FFCD11; cursor: pointer;
+    }
+
+    /* PRESSURE TAPS (PUNTOS DE TOMA) */
+    .taps-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+    .tap-item { background: #0c0e12; border-left: 3px solid #FFCD11; padding: 4px 7px; border-radius: 4px; }
+    .tap-lbl { font-size: 8.5px; color: #94a3b8; font-weight: 700; }
+    .tap-val { font-family: 'Chakra Petch', sans-serif; font-size: 13px; font-weight: 700; color: #38bdf8; }
+
+    .btn-demo {
+        width: 100%; padding: 7px; border-radius: 6px; border: none;
+        background: #FFCD11; color: #000; font-family: 'Chakra Petch', sans-serif;
+        font-weight: 800; font-size: 11px; cursor: pointer; text-transform: uppercase;
+        box-shadow: 0 0 12px rgba(255,205,17,0.3);
+    }
+    .btn-demo.running { background: #22c55e; color: #000; }
+
+    /* 2. CENTER PANEL: 3D CAD DIGITAL TWIN VIEWPORT */
+    .center-cad {
+        background: #e5e7eb; border: 1px solid #374151; border-top: 3px solid #FFCD11;
+        border-radius: 8px; position: relative; display: flex; flex-direction: column; overflow: hidden;
+    }
+    .cad-header {
+        position: absolute; top: 8px; left: 8px; right: 8px; z-index: 10;
+        display: flex; justify-content: space-between; align-items: center; pointer-events: none;
+    }
+    .cad-badge {
+        background: rgba(17, 24, 39, 0.9); color: #FFCD11; padding: 4px 10px;
+        border-radius: 5px; font-family: 'Chakra Petch', sans-serif; font-size: 11px; font-weight: 700;
+        border-left: 3px solid #FFCD11;
+    }
+    .cam-bar {
+        position: absolute; bottom: 8px; left: 8px; right: 8px; z-index: 10;
+        background: rgba(17, 24, 39, 0.9); padding: 5px; border-radius: 6px;
+        display: flex; gap: 4px; justify-content: center;
+    }
+    .cam-btn {
+        background: #1f2937; color: #e5e7eb; border: 1px solid #4b5563;
+        padding: 4px 8px; border-radius: 4px; font-size: 9.5px; font-weight: 700; cursor: pointer;
+    }
+    .cam-btn.active { background: #FFCD11; color: #000; border-color: #FFCD11; }
+
+    /* 3. RIGHT PANEL: FULL HYDRAULIC SCHEMATIC */
+    .right-iso {
+        background: #ffffff; border: 1px solid #374151; border-top: 3px solid #FFCD11;
+        border-radius: 8px; position: relative; display: flex; flex-direction: column; overflow: hidden;
+    }
+    .iso-status-bar {
         position: absolute; bottom: 6px; left: 8px; right: 8px; z-index: 10;
-        background: rgba(255,255,255,0.95); color: #0f172a; border: 1px solid #cbd5e1;
-        padding: 3px 8px; border-radius: 4px; font-size: 10px; font-weight: 700; display: flex; justify-content: space-around;
+        background: #0f172a; color: #f8fafc; padding: 5px 10px; border-radius: 5px;
+        font-size: 10px; border-left: 4px solid #FFCD11;
     }
-    .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 4px; }
     canvas { width: 100%; height: 100%; display: block; }
-
-    /* REALISTIC 3D COCKPIT CABIN (BOTTOM) */
-    .cockpit {
-        height: calc(44vh - 42px);
-        background: linear-gradient(180deg, #1c1e24 0%, #0d0e11 100%);
-        display: grid; grid-template-columns: 1fr 1.15fr 1fr; gap: 12px; padding: 10px 16px;
-        position: relative; box-shadow: inset 0 10px 30px rgba(0,0,0,0.9);
-    }
-    /* Cab Pillars & Dashboard Trim */
-    .pod {
-        background: linear-gradient(145deg, #252830, #16181d);
-        border: 1px solid #383c47; border-top: 3px solid #FFCD11; border-radius: 10px;
-        padding: 10px 14px; display: flex; flex-direction: column; justify-content: space-between;
-        box-shadow: 0 8px 20px rgba(0,0,0,0.7);
-    }
-    .pod-header { font-size: 11px; font-weight: 800; color: #FFCD11; text-transform: uppercase; display: flex; justify-content: space-between; border-bottom: 1px solid #2e323b; padding-bottom: 4px; }
-
-    /* Interactive 3D Joystick Graphic */
-    .joy-area { display: flex; align-items: center; gap: 14px; margin: 4px 0; }
-    .gimbal {
-        width: 78px; height: 78px; border-radius: 50%; flex-shrink: 0;
-        background: radial-gradient(circle at 35% 35%, #3a3f4b, #0c0d10 80%);
-        border: 3px solid #4b5563; box-shadow: inset 0 4px 12px #000, 0 4px 10px rgba(0,0,0,0.8);
-        position: relative; display: flex; align-items: center; justify-content: center;
-    }
-    .stick-grip {
-        width: 28px; height: 42px; border-radius: 10px;
-        background: linear-gradient(90deg, #111, #374151 45%, #111);
-        border: 2px solid #FFCD11; position: relative; transition: transform 0.06s ease-out;
-        box-shadow: 0 6px 12px rgba(0,0,0,0.9);
-    }
-    .stick-grip::after {
-        content: ''; position: absolute; top: 4px; left: 6px; width: 12px; height: 7px;
-        background: #FFCD11; border-radius: 2px;
-    }
-    .ctrl-stack { flex: 1; display: flex; flex-direction: column; gap: 6px; }
-    .lbl-row { display: flex; justify-content: space-between; font-size: 11px; color: #e2e8f0; font-weight: 600; }
-    .lbl-row span:last-child { color: #FFCD11; font-family: monospace; font-weight: 800; }
-    input[type=range] { width: 100%; accent-color: #FFCD11; cursor: pointer; height: 7px; background: #0f1115; border-radius: 4px; }
-
-    /* CAT GRADE / ADVISOR TOUCHSCREEN MONITOR */
-    .cat-screen {
-        background: radial-gradient(circle at 50% 0%, #0f2942 0%, #06101c 90%);
-        border: 4px solid #2d3139; border-radius: 10px; padding: 8px 12px;
-        display: flex; flex-direction: column; justify-content: space-between;
-        box-shadow: inset 0 0 20px rgba(0, 170, 255, 0.25), 0 6px 18px rgba(0,0,0,0.85);
-    }
-    .scr-top { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #1e3a5f; padding-bottom: 4px; }
-    .scr-title { font-size: 11px; font-weight: 900; color: #FFCD11; letter-spacing: 0.5px; }
-    .scr-state { font-size: 11px; font-weight: 900; padding: 1px 6px; border-radius: 3px; background: rgba(0,0,0,0.5); }
-    .telemetry-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 4px 0; }
-    .t-box { background: rgba(13, 33, 55, 0.85); border-left: 3px solid #FFCD11; padding: 4px 8px; border-radius: 3px; }
-    .t-name { font-size: 9px; color: #93c5fd; text-transform: uppercase; }
-    .t-val { font-size: 14px; font-weight: 900; font-family: monospace; color: #fff; }
-    .flow-desc { font-size: 10.5px; color: #e0f2fe; background: rgba(2, 132, 199, 0.2); border: 1px solid rgba(56, 189, 248, 0.3); padding: 5px 8px; border-radius: 4px; line-height: 1.25; }
-
-    .btn-group { display: flex; gap: 6px; }
-    .c-btn {
-        flex: 1; padding: 6px; border-radius: 5px; font-size: 11px; font-weight: 800; cursor: pointer;
-        border: 1px solid #4b5563; background: #1f2937; color: #fff; transition: 0.15s; text-transform: uppercase;
-    }
-    .c-btn:hover { border-color: #FFCD11; }
-    .c-btn.active { background: #FFCD11; color: #000; border-color: #fff; box-shadow: 0 0 12px rgba(255,205,17,0.5); }
-    .c-btn.lock-on { background: #dc2626; border-color: #f87171; color: #fff; }
 </style>
 </head>
 <body>
 
-    <div class="hud-bar">
-        <div class="brand"><span class="cat-box">CAT</span><span>395 NEXT GEN // CIRCUITO PLUMA (3 & 48) - M0177089-01</span></div>
-        <div class="hud-metrics">
-            <div class="hud-pill">VÁLVULA: <b>(43) MAIN CONTROL</b></div>
-            <div class="hud-pill">PUERTOS: <b>A2 (EXT) / B2 (RET)</b></div>
-            <div class="hud-pill">MOTOR C18: <b id="hudRpm">1,800 RPM</b></div>
-        </div>
-    </div>
-
-    <div class="viewport">
-        <!-- IZQUIERDA: PLANO ESQUEMÁTICO DETALLADO DEL CIRCUITO DE PLUMA -->
-        <div class="pane pane-iso">
-            <div class="badge-title">1. Circuito Hidráulico Pluma: P1/P2 → Carretes BOOM(1)/(2) → Puertos A2/B2 → Cilindros (3) y (48)</div>
-            <canvas id="isoCanvas"></canvas>
-            <div class="iso-legend">
-                <span><i class="dot" style="background:#e11d48;"></i>Alta Presión (Suministro)</span>
-                <span><i class="dot" style="background:#f97316;"></i>Presión Piloto (Carretes)</span>
-                <span><i class="dot" style="background:#65a30d;"></i>Aceite Bloqueado / Retención BDRV</span>
-                <span><i class="dot" style="background:#0284c7;"></i>Retorno a Tanque</span>
+    <div class="topbar">
+        <div class="brand"><span class="cat-pill">CAT</span><span>SIMULADOR HIDRÁULICO 3D // CAT 395 NEXT-GEN (M0177089-01)</span></div>
+        <div class="top-controls">
+            <div class="rpm-box">
+                <span>MOTOR C18:</span>
+                <input type="range" id="rpmSlider" min="900" max="2100" step="100" value="1800" style="width:90px; accent-color:#FFCD11;">
+                <b id="rpmVal">1800 RPM</b>
             </div>
-        </div>
-
-        <!-- DERECHA: ESCENA REALISTA TIPO VIDEOJUEGO -->
-        <div class="pane pane-3d">
-            <div class="badge-title">2. Simulación 3D Cantera — Cilindros Dobles de Pluma (3 LH / 48 RH)</div>
-            <canvas id="gameCanvas"></canvas>
+            <div class="rpm-box"><span>ESTADO: <b id="sysState" style="color:#22c55e;">OPERATIVO</b></span></div>
         </div>
     </div>
 
-    <!-- CABINA DE MANDOS REALISTA -->
-    <div class="cockpit">
-        <!-- CONSOLA IZQUIERDA -->
-        <div class="pod">
-            <div class="pod-header"><span>🕹️ Consola Izquierda (Traba & Motor)</span><span>ISO CONTROL</span></div>
-            <div class="joy-area">
-                <div class="gimbal"><div class="stick-grip" id="stickL"></div></div>
-                <div class="ctrl-stack">
-                    <div>
-                        <div class="lbl-row"><span>Acelerador C18 (Dial)</span><span id="rpmTxt">1800 RPM</span></div>
-                        <input type="range" id="rpmSlider" min="900" max="2100" step="100" value="1800">
+    <div class="workspace">
+        <!-- COLUMNA 1: MANDOS DEL OPERADOR -->
+        <div class="left-console">
+            <div>
+                <div class="sec-title">🕹️ Joysticks Piloto ISO (Arrastra)</div>
+                <div class="joys-grid">
+                    <div class="joy-card">
+                        <div class="joy-name">JOYSTICK IZQ (2)</div>
+                        <div class="joy-pad" id="padLeft"><div class="joy-knob" id="knobLeft"></div></div>
+                        <div class="joy-sub">Arr: Estirar Brazo<br>Abj: Recoger Brazo</div>
                     </div>
-                    <div>
-                        <div class="lbl-row"><span>Desplazamiento Orugas</span><span id="driveTxt">0.0 m</span></div>
-                        <input type="range" id="driveSlider" min="-100" max="100" value="0">
+                    <div class="joy-card">
+                        <div class="joy-name">JOYSTICK DER (1)</div>
+                        <div class="joy-pad" id="padRight"><div class="joy-knob" id="knobRight"></div></div>
+                        <div class="joy-sub">Arr: Bajar Pluma<br>Abj: Subir Pluma</div>
                     </div>
                 </div>
             </div>
-            <div class="btn-group">
-                <button class="c-btn" id="lockBtn" onclick="toggleLock()">🔓 Traba Hidráulica: OFF</button>
-                <button class="c-btn" onclick="resetAll()">↺ Reiniciar</button>
-            </div>
-        </div>
 
-        <!-- PANTALLA CENTRAL CAT ADVISOR -->
-        <div class="cat-screen">
-            <div class="scr-top">
-                <span class="scr-title">CAT GRADE & HYDRAULIC MONITOR</span>
-                <span class="scr-state" id="stateBadge" style="color:#38bdf8;">NEUTRO (BDRV CERRADA)</span>
-            </div>
-            <div class="telemetry-grid">
-                <div class="t-box"><div class="t-name">Puerto A2 (Cabeza 3 y 48)</div><div class="t-val" id="valA2">85 bar</div></div>
-                <div class="t-box"><div class="t-name">Puerto B2 (Vástago 3 y 48)</div><div class="t-val" id="valB2">32 bar</div></div>
-                <div class="t-box"><div class="t-name">Galería P1 → BOOM(1)</div><div class="t-val" id="valP1">35 bar</div></div>
-                <div class="t-box"><div class="t-name">Galería P2 → BOOM(2)</div><div class="t-val" id="valP2">35 bar</div></div>
-            </div>
-            <div class="flow-desc" id="flowExplain">
-                <b>Plano Completo Activo:</b> Observa las 2 galerías principales: <b>P1</b> alimenta el banco superior (AUX1, STICK2, BUCKET1, <b>BOOM1</b>, TRAVEL R) y <b>P2</b> alimenta el inferior (STICK1, AUX2, <b>BOOM2</b>, BUCKET2, TRAVEL L).
-            </div>
-        </div>
-
-        <div class="pod">
-            <div class="pod-header"><span>🕹️ Joystick Derecho (Control Pluma)</span><span>BOOM (1) & (2)</span></div>
-            <div class="joy-area">
-                <div class="ctrl-stack">
-                    <div>
-                        <div class="lbl-row"><span>Subir / Bajar Pluma (A2 / B2)</span><span id="boomTxt">0°</span></div>
-                        <input type="range" id="boomSlider" min="-28" max="35" value="0">
+            <div class="travel-box">
+                <div class="sec-title">🚜 Traslación Orugas (22 / 23)</div>
+                <div class="levers-row">
+                    <div class="lever-col">
+                        <span>FWD</span>
+                        <input type="range" class="v-slider" id="trackL" min="-100" max="100" value="0">
+                        <span>Oruga Izq</span>
                     </div>
-                    <div>
-                        <div class="lbl-row"><span>Ángulo Brazo STICK(1/2)</span><span id="stickTxt">0°</span></div>
-                        <input type="range" id="stickSlider" min="-30" max="30" value="0">
+                    <div class="lever-col">
+                        <span>FWD</span>
+                        <input type="range" class="v-slider" id="trackR" min="-100" max="100" value="0">
+                        <span>Oruga Der</span>
                     </div>
                 </div>
-                <div class="gimbal"><div class="stick-grip" id="stickR"></div></div>
             </div>
-            <div class="btn-group">
-                <button class="c-btn active" id="demoBtn" onclick="toggleDemo()">⚡ Ciclo Automático Subir/Bajar Pluma</button>
+
+            <div>
+                <div class="sec-title">📟 Puntos de Toma (Taps)</div>
+                <div class="taps-grid">
+                    <div class="tap-item"><div class="tap-lbl">PUERTO A2 (3 & 48)</div><div class="tap-val" id="tapA2">85 bar</div></div>
+                    <div class="tap-item"><div class="tap-lbl">PUERTO B2 (3 & 48)</div><div class="tap-val" id="tapB2">32 bar</div></div>
+                    <div class="tap-item"><div class="tap-lbl">BOMBA P1 → BOOM1</div><div class="tap-val" id="tapP1">35 bar</div></div>
+                    <div class="tap-item"><div class="tap-lbl">BOMBA P2 → BOOM2</div><div class="tap-val" id="tapP2">35 bar</div></div>
+                </div>
             </div>
-        </div>
-    </div>
 
-<script>
-    const isoC = document.getElementById('isoCanvas');
-    const ictx = isoC.getContext('2d');
-    const gameC = document.getElementById('gameCanvas');
-    const gctx = gameC.getContext('2d');
-
-    let tick = 0, locked = false, demoMode = false, zoomBoom = false;
-    let prevBoom = 0, boomState = 'HOLD', holdTimer = 0;
-
-    function resize() {
-        isoC.width = isoC.parentElement.clientWidth;
-        isoC.height = isoC.parentElement.clientHeight;
-        gameC.width = gameC.parentElement.clientWidth;
-        gameC.height = gameC.parentElement.clientHeight;
-    }
-    window.addEventListener('resize', resize);
-    resize();
-
-    function setZoom(z) {
-        zoomBoom = z;
-        document.getElementById('btnFull').classList.toggle('active', !z);
-        document.getElementById('btnZoom').classList.toggle('active', z);
-    }
-
-    function toggleLock() {
-        locked = !locked;
-        const b = document.getElementById('lockBtn');
-        b.classList.toggle('lock-on', locked);
-        b.innerText = locked ? '🔒 Traba Hidráulica: ON' : '🔓 Traba Hidráulica: OFF';
-        if (locked) demoMode = false;
-    }
-
-    function toggleDemo() { if (!locked) demoMode = !demoMode; }
-    function resetAll() {
-        demoMode = false;
-        document.getElementById('boomSlider').value = 0;
-        document.getElementById('stickSlider').value = 0;
-        document.getElementById('driveSlider').value = 0;
-    }
-
-    function drawPipe(ctx, pts, color, active, rev = false, w = 2.6) {
-        ctx.save();
-        ctx.strokeStyle = color; ctx.lineWidth = w;
-        ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-        ctx.beginPath(); ctx.moveTo(pts[0][0], pts[0][1]);
-        for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
-        ctx.stroke();
-
-        if (active) {
-            ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.6;
-            ctx.setLineDash([4, 7]);
-            ctx.lineDashOffset = rev ? tick * 1.4 : -tick * 1.4;
-            ctx.stroke();
-        }
-        ctx.restore();
-    }
-
-    function drawSpoolValve(ctx, x, y, w, h, label, isHighlight, shiftDir) {
-        ctx.save();
-        const offsetY = shiftDir * 6;
-        ctx.strokeStyle = '#64748b'; ctx.lineWidth = 1.2;
-        ctx.beginPath(); ctx.moveTo(x + w/2, y - 8); ctx.lineTo(x + w/2, y + offsetY); ctx.stroke();
-        ctx.beginPath(); ctx.moveTo(x + w/2, y + h + offsetY); ctx.lineTo(x + w/2, y + h + 8); ctx.stroke();
-
-        ctx.fillStyle = isHighlight ? '#fef08a' : '#f8fafc';
-        ctx.strokeStyle = isHighlight ? '#b45309' : '#334155';
-        ctx.lineWidth = isHighlight ? 1.8 : 1.1;
-        ctx.fillRect(x, y + offsetY, w, h);
-        ctx.strokeRect(x, y + offsetY, w, h);
-
-        const sec = h / 3;
-        ctx.beginPath();
-        ctx.moveTo(x, y + offsetY + sec); ctx.lineTo(x + w, y + offsetY + sec);
-        ctx.moveTo(x, y + offsetY + sec * 2); ctx.lineTo(x + w, y + offsetY + sec * 2);
-        ctx.stroke();
-
-        ctx.save();
-        ctx.translate(x - 4, y + h / 2);
-        ctx.rotate(-Math.PI / 2);
-        ctx.fillStyle = isHighlight ? '#b91c1c' : '#1e293b';
-        ctx.font = isHighlight ? 'bold 8.5px Arial' : '7.5px Arial';
-        ctx.textAlign = 'center';
-        ctx.fillText(label, 0, 0);
-        ctx.restore();
-        ctx.restore();
-    }
-    function drawFullSchematic(boomNorm) {
+            <button class="btn-demo" id="autoBtn" onclick="toggleAuto()">⚡ DEMO AUTOMÁTICA EN VIVO</button>
+    function renderHydraulicPlan(action) {
         const w = isoC.width, h = isoC.height;
         ictx.clearRect(0, 0, w, h);
 
-        ictx.save();
-        if (zoomBoom) {
-            ictx.translate(-w * 0.42, -h * 0.05);
-            ictx.scale(1.55, 1.55);
-        }
+        const cRed = '#ef4444', cBlue = '#0ea5e9', cGreen = '#84cc16';
+        const isUp = action === 'BOOM_UP', isDown = action === 'BOOM_DOWN';
+        const isStick = action.includes('STICK'), isBucket = action.includes('BUCKET');
+        const isMoving = action !== 'NEUTRO';
 
-        const cRed = '#dc2626';
-        const cBlue = '#0284c7';
-        const cGreen = '#65a30d';
-        const cPilot = '#ea580c';
+        const bx = w * 0.12, by = h * 0.28, bw = w * 0.80, bh = h * 0.60;
+        ictx.fillStyle = '#f8fafc'; ictx.strokeStyle = '#64748b'; ictx.lineWidth = 1.4;
+        ictx.setLineDash([5, 3]); ictx.strokeRect(bx, by, bw, bh); ictx.setLineDash([]);
 
-        const isUp = boomState === 'UP';
-        const isDown = boomState === 'DOWN';
-        const isMoving = isUp || isDown;
-
-        const bx = w * 0.14, by = h * 0.25, bw = w * 0.78, bh = h * 0.64;
-        ictx.fillStyle = '#fafafa'; ictx.strokeStyle = '#334155'; ictx.lineWidth = 1.6;
-        ictx.setLineDash([6, 3]); ictx.strokeRect(bx, by, bw, bh); ictx.setLineDash([]);
-
-        ictx.fillStyle = '#0f172a'; ictx.font = 'bold 8.5px Arial'; ictx.textAlign = 'right';
+        ictx.fillStyle = '#0f172a'; ictx.font = 'bold 8px Inter'; ictx.textAlign = 'right';
         ictx.fillText('(43) VALVE GP - MAIN CONTROL (548-2438)', bx + bw - 4, by - 4);
 
-        const p1Y = by + bh * 0.24;
-        const p1Active = isMoving;
-        drawPipe(ictx, [[bx + bw + 26, p1Y], [bx + 15, p1Y]], p1Active ? cRed : cBlue, p1Active, false, 2.8);
-        ictx.fillStyle = p1Active ? cRed : cBlue;
-        ictx.fillRect(bx + bw + 14, p1Y - 7, 22, 14);
-        ictx.fillStyle = '#fff'; ictx.font = 'bold 8.5px Arial'; ictx.textAlign = 'center';
-        ictx.fillText('P1', bx + bw + 25, p1Y + 3);
+        const p1Y = by + bh * 0.24, tankY = by + bh * 0.45, p2Y = by + bh * 0.74;
+        drawPipe(ictx, [[bx + bw + 22, p1Y], [bx + 10, p1Y]], isMoving ? cRed : cBlue, isMoving, false, 2.5);
+        ictx.fillStyle = isMoving ? cRed : cBlue; ictx.fillRect(bx + bw + 10, p1Y - 7, 20, 14);
+        ictx.fillStyle = '#fff'; ictx.font = 'bold 8px Inter'; ictx.textAlign = 'center'; ictx.fillText('P1', bx + bw + 20, p1Y + 3);
 
-        const tankY = by + bh * 0.44;
-        drawPipe(ictx, [[bx + 15, tankY], [bx + bw + 10, tankY]], cBlue, isMoving, true, 2.2);
+        drawPipe(ictx, [[bx + 10, tankY], [bx + bw + 8, tankY]], cBlue, isMoving, true, 2);
 
-        const p2Y = by + bh * 0.72;
-        const p2Active = isUp;
-        drawPipe(ictx, [[bx + bw + 26, p2Y], [bx + 15, p2Y]], cRed, p2Active, false, 2.8);
-        ictx.fillStyle = cRed;
-        ictx.fillRect(bx + bw + 14, p2Y - 7, 22, 14);
-        ictx.fillStyle = '#fff'; ictx.fillText('P2', bx + bw + 25, p2Y + 3);
+        drawPipe(ictx, [[bx + bw + 22, p2Y], [bx + 10, p2Y]], (isUp || isStick) ? cRed : cBlue, isUp || isStick, false, 2.5);
+        ictx.fillStyle = cRed; ictx.fillRect(bx + bw + 10, p2Y - 7, 20, 14);
+        ictx.fillStyle = '#fff'; ictx.fillText('P2', bx + bw + 20, p2Y + 3);
 
-        const topSpools = [
-            { name: 'AUXILIARY(1)', x: bx + bw * 0.08, act: false },
-            { name: 'STICK(2)', x: bx + bw * 0.30, act: false },
-            { name: 'BUCKET(1)', x: bx + bw * 0.54, act: false },
-            { name: 'BOOM(1)', x: bx + bw * 0.71, act: isMoving },
-            { name: 'TRAVEL(R)', x: bx + bw * 0.81, act: false },
-            { name: 'STRAIGHT TRAVEL', x: bx + bw * 0.91, act: false }
-        ];
-        const spW = 18, spH = bh * 0.34;
-        topSpools.forEach(s => {
-            const dir = s.act ? (isUp ? -1 : 1) : 0;
-            drawSpoolValve(ictx, s.x, by + bh * 0.08, spW, spH, s.name, s.act, dir);
-        });
+        const spW = 15, spH = bh * 0.33;
+        [
+            { n: 'AUX(1)', x: bx + bw*0.08, a: false, d: 0 },
+            { n: 'STICK(2)', x: bx + bw*0.28, a: isStick, d: action === 'STICK_OUT' ? -1 : 1 },
+            { n: 'BUCKET(1)', x: bx + bw*0.50, a: isBucket, d: action === 'BUCKET_CURL' ? -1 : 1 },
+            { n: 'BOOM(1)', x: bx + bw*0.68, a: isUp || isDown, d: isUp ? -1 : 1 },
+            { n: 'TRAVEL(R)', x: bx + bw*0.80, a: action === 'TRAVEL', d: 1 },
+            { n: 'STRAIGHT', x: bx + bw*0.91, a: false, d: 0 }
+        ].forEach(s => drawSpool(ictx, s.x, by + bh*0.08, spW, spH, s.n, s.a, s.a ? s.d : 0));
 
-        const botSpools = [
-            { name: 'STICK(1)', x: bx + bw * 0.28, act: false },
-            { name: 'AUXILIARY(2)', x: bx + bw * 0.54, act: false },
-            { name: 'BOOM(2)', x: bx + bw * 0.71, act: isUp },
-            { name: 'BUCKET(2)', x: bx + bw * 0.81, act: false },
-            { name: 'TRAVEL(L)', x: bx + bw * 0.91, act: false }
-        ];
-        botSpools.forEach(s => {
-            const dir = s.act ? -1 : 0;
-            drawSpoolValve(ictx, s.x, by + bh * 0.55, spW, spH, s.name, s.act, dir);
-        });
+        [
+            { n: 'STICK(1)', x: bx + bw*0.26, a: isStick, d: action === 'STICK_OUT' ? -1 : 1 },
+            { n: 'AUX(2)', x: bx + bw*0.50, a: false, d: 0 },
+            { n: 'BOOM(2)', x: bx + bw*0.68, a: isUp, d: -1 },
+            { n: 'BUCKET(2)', x: bx + bw*0.80, a: isBucket, d: action === 'BUCKET_CURL' ? -1 : 1 },
+            { n: 'TRAVEL(L)', x: bx + bw*0.91, a: action === 'TRAVEL', d: 1 }
+        ].forEach(s => drawSpool(ictx, s.x, by + bh*0.56, spW, spH, s.n, s.a, s.a ? s.d : 0));
 
-        ictx.strokeStyle = '#64748b'; ictx.lineWidth = 1.2;
-        ictx.strokeRect(bx - 42, by + bh * 0.56, 36, bh * 0.42);
-        drawPipe(ictx, [[bx - 6, by + bh * 0.65], [bx + bw * 0.71, by + bh * 0.65]], (!locked && isMoving) ? cPilot : cBlue, !locked && isMoving, false, 1.6);
+        const boomX = bx + bw * 0.68;
+        const bdrvX = boomX - 28, bdrvY = by + 10;
+        ictx.fillStyle = isDown ? '#FFCD11' : cGreen; ictx.strokeStyle = '#0f172a'; ictx.lineWidth = 1.2;
+        ictx.fillRect(bdrvX, bdrvY, 24, 12); ictx.strokeRect(bdrvX, bdrvY, 24, 12);
+        ictx.fillStyle = isDown ? '#000' : '#fff'; ictx.font = 'bold 7px Inter'; ictx.fillText('BDRV', bdrvX + 12, bdrvY + 9);
 
-        const boomX = bx + bw * 0.71;
-        const bdrvX = boomX - 26, bdrvY = by + 12;
-        ictx.fillStyle = isDown ? '#FFCD11' : cGreen; ictx.strokeStyle = '#0f172a'; ictx.lineWidth = 1.3;
-        ictx.fillRect(bdrvX, bdrvY, 22, 13); ictx.strokeRect(bdrvX, bdrvY, 22, 13);
-        ictx.fillStyle = '#fff'; ictx.font = 'bold 7px Arial'; ictx.fillText('BDRV', bdrvX + 11, bdrvY + 9);
+        const headC = isUp ? cRed : (isDown ? cBlue : cGreen);
+        const rodC = isDown ? cRed : (isUp ? cBlue : cGreen);
+        const cylY = by - 52, cylH = 34, cylW = 15;
+        const c3X = boomX - 42, c48X = boomX + 28;
+        const boomNorm = (boomAngle + 28) / 63;
 
-        const headColor = isUp ? cRed : (isDown ? cBlue : cGreen);
-        const rodColor = isDown ? cRed : (isUp ? cBlue : cGreen);
+        drawPipe(ictx, [[boomX + 4, by + bh*0.08], [boomX + 4, by - 14], [c3X + 7, by - 14], [c3X + 7, cylY + 9]], rodC, isUp || isDown, isUp, 2.2);
+        drawPipe(ictx, [[boomX + 12, by + bh*0.08], [boomX + 12, by - 7], [c48X + 7, by - 7], [c48X + 7, cylY + 26]], headC, isUp || isDown, isDown, 2.4);
+        drawPipe(ictx, [[boomX + 16, by + bh*0.56], [boomX + 22, by + bh*0.56], [boomX + 22, by - 7]], isUp ? cRed : cBlue, isUp, false, 1.8);
 
-        const cylTopY = by - 58, cylH = 38, cylW = 16;
-        const c3X = boomX - 38, c48X = boomX + 26;
+        ictx.fillStyle = rodC; ictx.beginPath(); ictx.roundRect(c3X - 24, by - 20, 20, 11, 4); ictx.fill();
+        ictx.fillStyle = '#fff'; ictx.font = 'bold 7.5px Inter'; ictx.fillText('B2', c3X - 14, by - 12);
 
-        drawPipe(ictx, [[boomX + 5, by + bh * 0.08], [boomX + 5, by - 14], [c3X + 8, by - 14], [c3X + 8, cylTopY + 10]], rodColor, isMoving, isUp, 2.2);
-        drawPipe(ictx, [[boomX + 13, by + bh * 0.08], [boomX + 13, by - 8], [c48X + 8, by - 8], [c48X + 8, cylTopY + 30]], headColor, isMoving, isDown, 2.4);
-        drawPipe(ictx, [[boomX + 18, by + bh * 0.55], [boomX + 24, by + bh * 0.55], [boomX + 24, by - 8]], isUp ? cRed : cBlue, isUp, false, 2);
-
-        ictx.fillStyle = rodColor; ictx.fillRect(c3X - 18, by - 20, 20, 11);
-        ictx.fillStyle = '#fff'; ictx.font = 'bold 7.5px Arial'; ictx.fillText('B2', c3X - 8, by - 12);
-
-        ictx.fillStyle = headColor; ictx.fillRect(c48X + 16, by - 15, 20, 11);
-        ictx.fillStyle = '#fff'; ictx.fillText('A2', c48X + 26, by - 7);
+        ictx.fillStyle = headC; ictx.beginPath(); ictx.roundRect(c48X + 18, by - 13, 20, 11, 4); ictx.fill();
+        ictx.fillStyle = '#fff'; ictx.fillText('A2', c48X + 28, by - 5);
 
         [{ x: c3X, t: '(3) LH' }, { x: c48X, t: '(48) RH' }].forEach(c => {
-            ictx.fillStyle = '#fff'; ictx.strokeStyle = '#0f172a'; ictx.lineWidth = 1.4;
-            ictx.fillRect(c.x, cylTopY, cylW, cylH); ictx.strokeRect(c.x, cylTopY, cylW, cylH);
-            const pY = cylTopY + cylH * (0.68 - boomNorm * 0.45);
-            ictx.fillStyle = rodColor; ictx.fillRect(c.x + 1, cylTopY + 1, cylW - 2, pY - cylTopY - 1);
-            ictx.fillStyle = headColor; ictx.fillRect(c.x + 1, pY + 5, cylW - 2, (cylTopY + cylH) - (pY + 5) - 1);
-            ictx.fillStyle = '#fff'; ictx.fillRect(c.x + 1, pY, cylW - 2, 5);
-            const rLen = 8 + boomNorm * 14;
-            ictx.fillStyle = '#cbd5e1'; ictx.fillRect(c.x + 5, cylTopY - rLen, 6, rLen); ictx.strokeRect(c.x + 5, cylTopY - rLen, 6, rLen);
-            ictx.fillStyle = '#0f172a'; ictx.font = 'bold 7.5px Arial'; ictx.fillText(c.t, c.x + 8, cylTopY - rLen - 3);
+            ictx.fillStyle = '#fff'; ictx.strokeStyle = '#0f172a'; ictx.lineWidth = 1.3;
+            ictx.fillRect(c.x, cylY, cylW, cylH); ictx.strokeRect(c.x, cylY, cylW, cylH);
+            const pY = cylY + cylH * (0.68 - boomNorm * 0.45);
+            ictx.fillStyle = rodC; ictx.fillRect(c.x + 1, cylY + 1, cylW - 2, pY - cylY - 1);
+            ictx.fillStyle = headC; ictx.fillRect(c.x + 1, pY + 4, cylW - 2, (cylY + cylH) - (pY + 4) - 1);
+            ictx.fillStyle = '#fff'; ictx.fillRect(c.x + 1, pY, cylW - 2, 4);
+            const rL = 7 + boomNorm * 13;
+            ictx.fillStyle = '#cbd5e1'; ictx.fillRect(c.x + 5, cylY - rL, 5, rL); ictx.strokeRect(c.x + 5, cylY - rL, 5, rL);
+            ictx.fillStyle = '#0f172a'; ictx.font = 'bold 7.5px Inter'; ictx.fillText(c.t, c.x + 7, cylY - rL - 3);
         });
-
-        ictx.restore();
     }
 
-    function drawGameScene(boomDeg, stickDeg, driveX) {
-        const w = gameC.width, h = gameC.height;
-        gctx.clearRect(0, 0, w, h);
+    function renderDigitalTwin3D() {
+        const w = cadC.width, h = cadC.height;
+        cctx.clearRect(0, 0, w, h);
 
-        const sky = gctx.createLinearGradient(0, 0, 0, h * 0.72);
-        sky.addColorStop(0, '#0f172a');
-        sky.addColorStop(0.45, '#334155');
-        sky.addColorStop(0.85, '#94a3b8');
-        sky.addColorStop(1, '#cbd5e1');
-        gctx.fillStyle = sky; gctx.fillRect(0, 0, w, h);
+        const bg = cctx.createRadialGradient(w/2, h/2, 20, w/2, h/2, w*0.7);
+        bg.addColorStop(0, '#f3f4f6'); bg.addColorStop(1, '#cbd5e1');
+        cctx.fillStyle = bg; cctx.fillRect(0, 0, w, h);
 
-        const sun = gctx.createRadialGradient(w * 0.82, h * 0.22, 5, w * 0.82, h * 0.22, 85);
-        sun.addColorStop(0, 'rgba(255, 250, 220, 0.9)');
-        sun.addColorStop(1, 'rgba(255, 205, 17, 0)');
-        gctx.fillStyle = sun; gctx.fillRect(0, 0, w, h);
-
-        gctx.fillStyle = '#3f3832';
-        gctx.beginPath(); gctx.moveTo(0, h * 0.68); gctx.lineTo(w * 0.28, h * 0.36); gctx.lineTo(w * 0.62, h * 0.56); gctx.lineTo(w * 0.92, h * 0.30); gctx.lineTo(w, h * 0.45); gctx.lineTo(w, h * 0.75); gctx.lineTo(0, h * 0.75); gctx.fill();
-
-        const gY = h * 0.76;
-        const groundGrad = gctx.createLinearGradient(0, gY, 0, h);
-        groundGrad.addColorStop(0, '#6b533b');
-        groundGrad.addColorStop(1, '#291f16');
-        gctx.fillStyle = groundGrad; gctx.fillRect(0, gY, w, h - gY);
-
-        const exX = w * 0.28 + driveX * 0.7;
-        const exY = gY;
-
-        gctx.fillStyle = 'rgba(0,0,0,0.55)';
-        gctx.beginPath(); gctx.ellipse(exX, exY + 3, 100, 10, 0, 0, Math.PI * 2); gctx.fill();
-
-        gctx.fillStyle = '#141518'; gctx.strokeStyle = '#3f3f46'; gctx.lineWidth = 2.5;
-        gctx.beginPath(); gctx.roundRect(exX - 88, exY - 26, 176, 28, 13); gctx.fill(); gctx.stroke();
-        gctx.fillStyle = '#FFCD11';
-        gctx.beginPath(); gctx.arc(exX - 72, exY - 12, 10, 0, Math.PI * 2); gctx.fill();
-        gctx.beginPath(); gctx.arc(exX + 72, exY - 12, 10, 0, Math.PI * 2); gctx.fill();
-        for (let r = -48; r <= 48; r += 19) {
-            gctx.beginPath(); gctx.arc(exX + r, exY - 6, 4.5, 0, Math.PI * 2); gctx.fill();
+        cctx.strokeStyle = 'rgba(100, 116, 139, 0.25)'; cctx.lineWidth = 1;
+        const floorY = h * 0.72;
+        for (let i = -8; i <= 8; i++) {
+            cctx.beginPath(); cctx.moveTo(w/2 + i * 45, floorY - 70); cctx.lineTo(w/2 + i * 95, h); cctx.stroke();
+        }
+        for (let y = floorY - 60; y < h; y += 24) {
+            cctx.beginPath(); cctx.moveTo(0, y); cctx.lineTo(w, y); cctx.stroke();
         }
 
-        const bodyGrad = gctx.createLinearGradient(0, exY - 82, 0, exY - 28);
-        bodyGrad.addColorStop(0, '#ffe047'); bodyGrad.addColorStop(0.5, '#FFCD11'); bodyGrad.addColorStop(1, '#c99a00');
-        gctx.fillStyle = bodyGrad; gctx.strokeStyle = '#111'; gctx.lineWidth = 2;
-        gctx.beginPath(); gctx.roundRect(exX - 86, exY - 78, 152, 48, [16, 4, 4, 4]); gctx.fill(); gctx.stroke();
+        cctx.save();
+        if (camView === 'ZOOM') {
+            cctx.translate(-w * 0.18, -h * 0.12);
+            cctx.scale(1.55, 1.55);
+        }
 
-        gctx.fillStyle = '#18181b';
-        gctx.beginPath(); gctx.moveTo(exX - 84, exY - 62); gctx.lineTo(exX - 10, exY - 62); gctx.lineTo(exX - 28, exY - 36); gctx.lineTo(exX - 84, exY - 36); gctx.closePath(); gctx.fill();
-        gctx.fillStyle = '#FFCD11'; gctx.font = '900 13px Arial'; gctx.fillText('CAT', exX - 76, exY - 44);
-        gctx.fillStyle = '#fff'; gctx.font = 'bold 12px Arial'; gctx.fillText('395', exX - 44, exY - 44);
+        const cx = w * 0.42 + drivePos * 0.5, cy = floorY;
 
-        gctx.fillStyle = '#18181b';
-        gctx.beginPath(); gctx.roundRect(exX + 8, exY - 110, 54, 48, [6, 12, 0, 0]); gctx.fill(); gctx.stroke();
-        gctx.fillStyle = '#38bdf8'; gctx.fillRect(exX + 32, exY - 104, 26, 36);
+        cctx.fillStyle = 'rgba(15, 23, 42, 0.18)';
+        cctx.beginPath(); cctx.ellipse(cx, cy + 6, 95, 16, 0, 0, Math.PI*2); cctx.fill();
 
-        gctx.save();
-        gctx.translate(exX + 40, exY - 62);
+        const drawTrack = (ox, oy) => {
+            cctx.fillStyle = '#334155'; cctx.strokeStyle = '#0f172a'; cctx.lineWidth = 1.8;
+            cctx.beginPath(); cctx.roundRect(ox - 78, oy - 22, 156, 24, 11); cctx.fill(); cctx.stroke();
+            cctx.fillStyle = '#94a3b8';
+            cctx.beginPath(); cctx.arc(ox - 62, oy - 10, 8, 0, Math.PI*2); cctx.fill();
+            cctx.beginPath(); cctx.arc(ox + 62, oy - 10, 8, 0, Math.PI*2); cctx.fill();
+        };
+        if (camView === 'ISO') drawTrack(cx - 14, cy - 12);
+        drawTrack(cx, cy);
 
-        const boomAngle = (-38 - boomDeg) * Math.PI / 180;
-        gctx.rotate(boomAngle);
+        cctx.fillStyle = '#e2e8f0'; cctx.strokeStyle = '#1e293b'; cctx.lineWidth = 1.8;
+        cctx.beginPath(); cctx.roundRect(cx - 76, cy - 72, 138, 46, [12, 4, 4, 4]); cctx.fill(); cctx.stroke();
 
-        gctx.fillStyle = bodyGrad; gctx.strokeStyle = '#111'; gctx.lineWidth = 2;
-        gctx.beginPath();
-        gctx.moveTo(0, -14); gctx.lineTo(95, -20); gctx.lineTo(175, -9); gctx.lineTo(175, 9); gctx.lineTo(95, 7); gctx.lineTo(0, 15);
-        gctx.closePath(); gctx.fill(); gctx.stroke();
+        cctx.fillStyle = '#FFCD11'; cctx.fillRect(cx - 75, cy - 52, 90, 14);
+        cctx.fillStyle = '#0f172a'; cctx.font = '900 10px Inter'; cctx.fillText('CAT 395', cx - 68, cy - 41);
 
-        gctx.fillStyle = '#1e3a8a'; gctx.fillRect(16, 9, 72, 10);
-        gctx.fillStyle = '#2563eb'; gctx.strokeStyle = '#0f172a'; gctx.lineWidth = 1.5;
-        gctx.fillRect(20, 13, 74, 12); gctx.strokeRect(20, 13, 74, 12);
-        const rodLen = 36 + boomDeg * 0.55;
-        gctx.fillStyle = '#f1f5f9';
-        gctx.fillRect(94, 15, rodLen, 7); gctx.strokeRect(94, 15, rodLen, 7);
+        cctx.fillStyle = '#ef4444'; cctx.fillRect(cx - 28, cy - 66, 16, 12);
+        cctx.fillStyle = '#2563eb'; cctx.fillRect(cx - 10, cy - 66, 16, 12);
 
-        gctx.save();
-        gctx.translate(58, 20);
-        gctx.rotate(-boomAngle);
-        gctx.fillStyle = '#fff'; gctx.strokeStyle = '#000'; gctx.lineWidth = 1.5;
-        gctx.beginPath(); gctx.arc(-18, -32, 11, 0, Math.PI * 2); gctx.fill(); gctx.stroke();
-        gctx.beginPath(); gctx.arc(18, -32, 11, 0, Math.PI * 2); gctx.fill(); gctx.stroke();
-        gctx.fillStyle = '#000'; gctx.font = 'bold 10px Arial'; gctx.textAlign = 'center';
-        gctx.fillText('3', -18, -28); gctx.fillText('48', 18, -28);
-        gctx.restore();
+        cctx.fillStyle = '#334155';
+        cctx.beginPath(); cctx.roundRect(cx + 8, cy - 104, 48, 46, [6, 10, 0, 0]); cctx.fill(); cctx.stroke();
+        cctx.fillStyle = '#7dd3fc'; cctx.fillRect(cx + 28, cy - 98, 24, 34);
 
-        gctx.translate(175, 0);
-        const stickAngle = (78 + stickDeg) * Math.PI / 180;
-        gctx.rotate(stickAngle);
-        gctx.fillStyle = '#2563eb'; gctx.fillRect(-80, -24, 62, 9);
-        gctx.fillStyle = '#e2e8f0'; gctx.fillRect(-18, -22, 24 + stickDeg * 0.25, 5);
-        gctx.fillStyle = '#FFCD11'; gctx.strokeStyle = '#111'; gctx.lineWidth = 2;
-        gctx.beginPath(); gctx.moveTo(-16, -10); gctx.lineTo(120, -6); gctx.lineTo(120, 6); gctx.lineTo(-16, 10); gctx.closePath(); gctx.fill(); gctx.stroke();
+        cctx.save();
+        cctx.translate(cx + 36, cy - 56);
+        const bRad = (-38 - boomAngle) * Math.PI / 180;
+        cctx.rotate(bRad);
 
-        gctx.translate(120, 0);
-        gctx.rotate(38 * Math.PI / 180);
-        gctx.fillStyle = '#1f2937'; gctx.strokeStyle = '#FFCD11'; gctx.lineWidth = 2;
-        gctx.beginPath(); gctx.moveTo(0, 0); gctx.lineTo(28, 5); gctx.quadraticCurveTo(42, 28, 15, 36); gctx.lineTo(-6, 23); gctx.closePath(); gctx.fill(); gctx.stroke();
+        cctx.fillStyle = '#cbd5e1'; cctx.strokeStyle = '#0f172a'; cctx.lineWidth = 1.8;
+        cctx.beginPath(); cctx.moveTo(0, -13); cctx.lineTo(88, -18); cctx.lineTo(162, -8); cctx.lineTo(162, 8); cctx.lineTo(88, 6); cctx.lineTo(0, 14); cctx.closePath(); cctx.fill(); cctx.stroke();
 
-        gctx.restore();
+        cctx.fillStyle = '#1d4ed8'; cctx.fillRect(14, 8, 66, 9);
+        cctx.fillStyle = '#2563eb'; cctx.fillRect(18, 12, 68, 11); cctx.strokeRect(18, 12, 68, 11);
+        const rodLen = 32 + boomAngle * 0.5;
+        cctx.fillStyle = '#f8fafc'; cctx.fillRect(86, 14, rodLen, 6); cctx.strokeRect(86, 14, rodLen, 6);
+
+        cctx.save();
+        cctx.translate(52, 18); cctx.rotate(-bRad);
+        cctx.fillStyle = '#FFCD11'; cctx.strokeStyle = '#000'; cctx.lineWidth = 1.3;
+        cctx.beginPath(); cctx.arc(-15, -28, 9, 0, Math.PI*2); cctx.fill(); cctx.stroke();
+        cctx.beginPath(); cctx.arc(15, -28, 9, 0, Math.PI*2); cctx.fill(); cctx.stroke();
+        cctx.fillStyle = '#000'; cctx.font = 'bold 9px Inter'; cctx.textAlign = 'center';
+        cctx.fillText('3', -15, -25); cctx.fillText('48', 15, -25);
+        cctx.restore();
+
+        cctx.translate(162, 0);
+        cctx.rotate((78 + stickAngle) * Math.PI / 180);
+        cctx.fillStyle = '#2563eb'; cctx.fillRect(-72, -22, 56, 8);
+        cctx.fillStyle = '#f8fafc'; cctx.fillRect(-16, -20, 22 + stickAngle * 0.2, 4);
+        cctx.fillStyle = '#cbd5e1'; cctx.strokeStyle = '#0f172a'; cctx.lineWidth = 1.8;
+        cctx.beginPath(); cctx.moveTo(-14, -9); cctx.lineTo(108, -5); cctx.lineTo(108, 5); cctx.lineTo(-14, 9); cctx.closePath(); cctx.fill(); cctx.stroke();
+
+        cctx.translate(108, 0);
+        cctx.rotate((36 + bucketAngle) * Math.PI / 180);
+        cctx.fillStyle = '#334155'; cctx.strokeStyle = '#0f172a'; cctx.lineWidth = 1.8;
+        cctx.beginPath(); cctx.moveTo(0, 0); cctx.lineTo(25, 4); cctx.quadraticCurveTo(36, 25, 14, 32); cctx.lineTo(-5, 20); cctx.closePath(); cctx.fill(); cctx.stroke();
+
+        cctx.restore(); cctx.restore();
     }
 
     function loop() {
         tick++;
-        if (demoMode && !locked) {
-            document.getElementById('boomSlider').value = (Math.sin(tick * 0.035) * 28).toFixed(1);
-        }
-
-        const boomDeg = parseFloat(document.getElementById('boomSlider').value);
-        const stickDeg = parseFloat(document.getElementById('stickSlider').value);
-        const driveX = parseFloat(document.getElementById('driveSlider').value);
         const rpm = parseFloat(document.getElementById('rpmSlider').value);
+        document.getElementById('rpmVal').innerText = rpm + ' RPM';
+        const speed = (rpm / 1800) * 0.65;
 
-        document.getElementById('boomTxt').innerText = Math.round(boomDeg) + '°';
-        document.getElementById('stickTxt').innerText = Math.round(stickDeg) + '°';
-        document.getElementById('driveTxt').innerText = (driveX / 20).toFixed(1) + ' m';
-        document.getElementById('rpmTxt').innerText = rpm + ' RPM';
-        document.getElementById('hudRpm').innerText = rpm + ' RPM';
-
-        document.getElementById('stickL').style.transform = `translate(${driveX * 0.14}px, 0px)`;
-        document.getElementById('stickR').style.transform = `translate(${stickDeg * 0.35}px, ${-boomDeg * 0.45}px)`;
-
-        if (locked) {
-            boomState = 'HOLD';
-        } else if (boomDeg - prevBoom > 0.08) {
-            boomState = 'UP'; holdTimer = 15;
-        } else if (prevBoom - boomDeg > 0.08) {
-            boomState = 'DOWN'; holdTimer = 15;
-        } else if (holdTimer > 0) {
-            holdTimer--;
+        let action = 'NEUTRO';
+        if (autoMode) {
+            const s = Math.sin(tick * 0.04);
+            boomAngle = s * 28;
+            stickAngle = Math.cos(tick * 0.04) * 18;
+            action = Math.cos(tick * 0.04) > 0 ? 'BOOM_UP' : 'BOOM_DOWN';
         } else {
-            boomState = 'HOLD';
-        }
-        prevBoom = boomDeg;
-
-        const sb = document.getElementById('stateBadge');
-        if (locked) {
-            sb.innerText = 'TRABA ACTIVA'; sb.style.color = '#ef4444';
-            document.getElementById('valA2').innerText = '85 bar';
-            document.getElementById('valB2').innerText = '32 bar';
-            document.getElementById('valP1').innerText = '35 bar';
-            document.getElementById('valP2').innerText = '35 bar';
-        } else if (boomState === 'UP') {
-            const p = Math.round(210 + (rpm / 2100) * 140);
-            sb.innerText = 'SUBIENDO PLUMA (P1 + P2 → A2)'; sb.style.color = '#FFCD11';
-            document.getElementById('valA2').innerText = p + ' bar';
-            document.getElementById('valB2').innerText = '18 bar';
-            document.getElementById('valP1').innerText = p + ' bar';
-            document.getElementById('valP2').innerText = p + ' bar';
-            document.getElementById('flowExplain').innerHTML = '<b>Confluencia P1 + P2:</b> En el bloque (43), se desplazan <b>BOOM(1)</b> y <b>BOOM(2)</b> enviando aceite rojo a alta presión por el puerto <b>A2</b> hacia los cilindros (3) y (48).';
-        } else if (boomState === 'DOWN') {
-            sb.innerText = 'BAJANDO PLUMA (BDRV ABIERTA)'; sb.style.color = '#38bdf8';
-            document.getElementById('valA2').innerText = '25 bar';
-            document.getElementById('valB2').innerText = '135 bar';
-            document.getElementById('valP1').innerText = '135 bar';
-            document.getElementById('valP2').innerText = '35 bar';
-            document.getElementById('flowExplain').innerHTML = '<b>Descenso Controlado:</b> <b>BOOM(1)</b> presuriza el puerto <b>B2</b> mientras la señal piloto abre la válvula <b>BDRV</b> drenando el puerto <b>A2</b> hacia la galería azul de tanque.';
-        } else {
-            sb.innerText = 'NEUTRO (BDRV CERRADA)'; sb.style.color = '#84cc16';
-            document.getElementById('valA2').innerText = '85 bar';
-            document.getElementById('valB2').innerText = '32 bar';
-            document.getElementById('valP1').innerText = '35 bar';
-            document.getElementById('valP2').innerText = '35 bar';
-            document.getElementById('flowExplain').innerHTML = '<b>Plano Completo (43) Valve GP:</b> En neutro, <b>BDRV</b> bloquea el aceite verde en <b>A2</b> sosteniendo los cilindros (3) y (48). Usa el botón <b>🔍 Enfoque Pluma</b> arriba para ver el recorrido de cerca.';
+            if (Math.abs(joyR.y) > 0.1) {
+                boomAngle = Math.max(-28, Math.min(35, boomAngle - joyR.y * speed));
+                action = joyR.y < 0 ? 'BOOM_UP' : 'BOOM_DOWN';
+            } else if (Math.abs(joyR.x) > 0.1) {
+                bucketAngle = Math.max(-35, Math.min(35, bucketAngle + joyR.x * speed));
+                action = joyR.x < 0 ? 'BUCKET_CURL' : 'BUCKET_DUMP';
+            } else if (Math.abs(joyL.y) > 0.1) {
+                stickAngle = Math.max(-30, Math.min(30, stickAngle - joyL.y * speed));
+                action = joyL.y < 0 ? 'STICK_OUT' : 'STICK_IN';
+            }
+            const tL = parseFloat(document.getElementById('trackL').value);
+            const tR = parseFloat(document.getElementById('trackR').value);
+            if (Math.abs(tL) > 5 || Math.abs(tR) > 5) {
+                drivePos = Math.max(-80, Math.min(120, drivePos + ((tL + tR) / 200) * speed * 1.5));
+                if (action === 'NEUTRO') action = 'TRAVEL';
+            }
         }
 
-        const boomNorm = (boomDeg + 28) / 63;
-        drawFullSchematic(boomNorm);
-        drawGameScene(boomDeg, stickDeg, driveX);
+        const logic = document.getElementById('logicBar');
+        if (action === 'BOOM_UP') {
+            const p = Math.round(215 + (rpm / 2100) * 135);
+            document.getElementById('tapA2').innerText = p + ' bar'; document.getElementById('tapB2').innerText = '18 bar';
+            document.getElementById('tapP1').innerText = p + ' bar'; document.getElementById('tapP2').innerText = p + ' bar';
+            logic.innerHTML = '<b>ELEVANDO PLUMA:</b> Confluencia <b>P1 + P2</b> en <b>BOOM(1)</b> y <b>BOOM(2)</b> → Puerto <b>A2</b> presuriza cilindros (3) y (48).';
+        } else if (action === 'BOOM_DOWN') {
+            document.getElementById('tapA2').innerText = '24 bar'; document.getElementById('tapB2').innerText = '135 bar';
+            document.getElementById('tapP1').innerText = '135 bar'; document.getElementById('tapP2').innerText = '35 bar';
+            logic.innerHTML = '<b>BAJANDO PLUMA:</b> Señal piloto abre <b>BDRV</b> drenando <b>A2</b> al tanque mientras <b>BOOM(1)</b> envía presión a <b>B2</b>.';
+        } else if (action !== 'NEUTRO') {
+            document.getElementById('tapP1').innerText = '195 bar';
+            logic.innerHTML = `<b>CIRCUITO ACTIVO (${action}):</b> Carrete desplazado dirigiendo flujo de alta presión desde la válvula principal (43).`;
+        } else {
+            document.getElementById('tapA2').innerText = '85 bar'; document.getElementById('tapB2').innerText = '32 bar';
+            document.getElementById('tapP1').innerText = '35 bar'; document.getElementById('tapP2').innerText = '35 bar';
+            logic.innerHTML = '<b>Estado Neutro:</b> Válvula <b>BDRV</b> bloquea el puerto <b>A2</b>. Arrastra el <b>Joystick Derecho</b> o pulsa <b>Demo Automática</b> para operar.';
+        }
+
+        renderHydraulicPlan(action);
+        renderDigitalTwin3D();
         requestAnimationFrame(loop);
     }
     loop();
@@ -587,4 +429,4 @@ html_cat_pro = """
 </html>
 """
 
-components.html(html_cat_pro, height=850, scrolling=False)
+components.html(html_twin, height=670, scrolling=False)
