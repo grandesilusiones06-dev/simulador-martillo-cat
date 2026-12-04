@@ -201,6 +201,139 @@ html_twin = """
             </div>
 
             <button class="btn-demo" id="autoBtn" onclick="toggleAuto()">⚡ DEMO AUTOMÁTICA EN VIVO</button>
+                    </div>
+
+        <div class="center-cad">
+            <div class="cad-header">
+                <div class="cad-badge">GEMELO DIGITAL 3D — CAT 395 (CILINDROS 3 & 48)</div>
+                <div class="cad-badge" id="camLabel">VISTA: ISOMÉTRICA 3D</div>
+            </div>
+            <canvas id="cadCanvas"></canvas>
+            <div class="cam-bar">
+                <button class="cam-btn active" onclick="setCam('ISO', this)">Cámara Isométrica</button>
+                <button class="cam-btn" onclick="setCam('SIDE', this)">Lateral</button>
+                <button class="cam-btn" onclick="setCam('ZOOM', this)">Detalle Cilindros 3 & 48</button>
+                <button class="cam-btn" onclick="resetMachine()">↺ Centrar Máquina</button>
+            </div>
+        </div>
+
+        <div class="right-iso">
+            <div class="cad-header">
+                <div class="cad-badge">PLANO OFICIAL (43) VALVE GP - MAIN CONTROL</div>
+            </div>
+            <canvas id="isoCanvas"></canvas>
+            <div class="iso-status-bar" id="logicBar">
+                <b>Estado Neutro:</b> Válvula <b>BDRV</b> bloquea el puerto <b>A2</b>. Arrastra el <b>Joystick Derecho</b> o pulsa <b>Demo Automática</b> para ver el flujo.
+            </div>
+        </div>
+    </div>
+
+<script>
+    const cadC = document.getElementById('cadCanvas');
+    const cctx = cadC.getContext('2d');
+    const isoC = document.getElementById('isoCanvas');
+    const ictx = isoC.getContext('2d');
+
+    let tick = 0, autoMode = false, camView = 'ISO';
+    let boomAngle = 0, stickAngle = 0, bucketAngle = 0, drivePos = 0;
+    let joyL = { x: 0, y: 0 }, joyR = { x: 0, y: 0 };
+
+    function resize() {
+        cadC.width = cadC.parentElement.clientWidth;
+        cadC.height = cadC.parentElement.clientHeight;
+        isoC.width = isoC.parentElement.clientWidth;
+        isoC.height = isoC.parentElement.clientHeight;
+    }
+    window.addEventListener('resize', resize);
+    resize();
+
+    function setCam(v, btn) {
+        camView = v;
+        document.querySelectorAll('.cam-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        document.getElementById('camLabel').innerText = 'VISTA: ' + btn.innerText.toUpperCase();
+    }
+
+    function toggleAuto() {
+        autoMode = !autoMode;
+        const b = document.getElementById('autoBtn');
+        b.classList.toggle('running', autoMode);
+        b.innerText = autoMode ? '⏸ DETENER DEMO AUTOMÁTICA' : '⚡ DEMO AUTOMÁTICA EN VIVO';
+    }
+
+    function resetMachine() {
+        autoMode = false;
+        document.getElementById('autoBtn').classList.remove('running');
+        document.getElementById('autoBtn').innerText = '⚡ DEMO AUTOMÁTICA EN VIVO';
+        boomAngle = 0; stickAngle = 0; bucketAngle = 0; drivePos = 0;
+        document.getElementById('trackL').value = 0;
+        document.getElementById('trackR').value = 0;
+    }
+
+    function setupJoystick(padId, knobId, targetObj) {
+        const pad = document.getElementById(padId);
+        const knob = document.getElementById(knobId);
+        let dragging = false;
+
+        function updatePos(e) {
+            if (!dragging) return;
+            const rect = pad.getBoundingClientRect();
+            const cx = rect.left + rect.width / 2;
+            const cy = rect.top + rect.height / 2;
+            let dx = (e.clientX - cx) / (rect.width / 2 - 13);
+            let dy = (e.clientY - cy) / (rect.height / 2 - 13);
+            const dist = Math.hypot(dx, dy);
+            if (dist > 1) { dx /= dist; dy /= dist; }
+            targetObj.x = dx; targetObj.y = dy;
+            knob.style.transform = `translate(${dx * 26}px, ${dy * 26}px)`;
+        }
+
+        pad.addEventListener('mousedown', (e) => { dragging = true; autoMode = false; updatePos(e); });
+        window.addEventListener('mousemove', updatePos);
+        window.addEventListener('mouseup', () => {
+            if (!dragging) return;
+            dragging = false;
+            targetObj.x = 0; targetObj.y = 0;
+            knob.style.transform = 'translate(0px, 0px)';
+        });
+    }
+    setupJoystick('padLeft', 'knobLeft', joyL);
+    setupJoystick('padRight', 'knobRight', joyR);
+
+    function drawPipe(ctx, pts, color, active, rev = false, w = 2.4) {
+        ctx.save();
+        ctx.strokeStyle = color; ctx.lineWidth = w; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+        ctx.beginPath(); ctx.moveTo(pts[0][0], pts[0][1]);
+        for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+        ctx.stroke();
+        if (active) {
+            ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.4; ctx.setLineDash([4, 6]);
+            ctx.lineDashOffset = rev ? tick * 1.4 : -tick * 1.4;
+            ctx.stroke();
+        }
+        ctx.restore();
+    }
+
+    function drawSpool(ctx, x, y, w, h, label, active, dir) {
+        ctx.save();
+        const dy = dir * 5;
+        ctx.fillStyle = active ? '#fef08a' : '#ffffff';
+        ctx.strokeStyle = active ? '#d97706' : '#475569';
+        ctx.lineWidth = active ? 1.8 : 1.1;
+        ctx.fillRect(x, y + dy, w, h); ctx.strokeRect(x, y + dy, w, h);
+        const s = h / 3;
+        ctx.beginPath();
+        ctx.moveTo(x, y + dy + s); ctx.lineTo(x + w, y + dy + s);
+        ctx.moveTo(x, y + dy + s*2); ctx.lineTo(x + w, y + dy + s*2); ctx.stroke();
+
+        ctx.save();
+        ctx.translate(x - 3, y + h/2); ctx.rotate(-Math.PI/2);
+        ctx.fillStyle = active ? '#dc2626' : '#334155';
+        ctx.font = active ? 'bold 8px Inter' : '7px Inter'; ctx.textAlign = 'center';
+        ctx.fillText(label, 0, 0);
+        ctx.restore(); ctx.restore();
+    }
+
     function renderHydraulicPlan(action) {
         const w = isoC.width, h = isoC.height;
         ictx.clearRect(0, 0, w, h);
