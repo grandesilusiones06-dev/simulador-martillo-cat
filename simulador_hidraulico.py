@@ -227,3 +227,525 @@ html_cat395 = """
                     <input type="range" id="rpmSlider" min="900" max="2100" step="100" value="1800">
                 </div>
                 <div class="btn-row">
+                    <button class="cat-btn danger" id="lockBtn" onclick="toggleLock()">🔒 TRABA HIDRÁULICA</button>
+                    <button class="cat-btn" onclick="resetMachine()">↺ CENTRAR</button>
+                </div>
+            </div>
+        </div>
+
+        <div class="center-pedestal">
+            <div class="advisor-monitor">
+                <div class="mon-top">
+                    <span>CAT ADVISOR // TELEMETRÍA</span>
+                    <span id="activeCircuitTag" style="color:#38bdf8;">NEUTRO</span>
+                </div>
+                <div class="mon-grid">
+                    <div class="mon-card">
+                        <div class="mon-lbl">BOMBA 1 (P1)</div>
+                        <div class="mon-num" id="p1Press">35 bar</div>
+                    </div>
+                    <div class="mon-card">
+                        <div class="mon-lbl">BOMBA 2 (P2)</div>
+                        <div class="mon-num" id="p2Press">35 bar</div>
+                    </div>
+                    <div class="mon-card">
+                        <div class="mon-lbl">PILOTO (25)</div>
+                        <div class="mon-num" id="pilotPress">42 bar</div>
+                    </div>
+                </div>
+                <div class="mon-msg" id="advisorMsg">
+                    Válvulas de control principal en centro abierto. Mueve los joysticks para dirigir aceite desde P1/P2 hacia los cilindros.
+                </div>
+            </div>
+
+            <div class="pedals-box">
+                <div class="ctrl-top"><span>🦶 Pedales de Traslación (Motores Orugas 22/23)</span><span class="ctrl-val" id="driveTxt">0.0 m</span></div>
+                <input type="range" id="driveSlider" min="-120" max="120" value="0">
+            </div>
+        </div>
+
+        <div class="armrest-console">
+            <div class="sliders-area">
+                <div class="console-header"><span>Consola Derecha</span><span>Cilindros (3, 48, 4)</span></div>
+                <div class="ctrl-group">
+                    <div class="ctrl-top"><span>Subir / Bajar Pluma (3 y 48)</span><span class="ctrl-val" id="boomTxt">0°</span></div>
+                    <input type="range" id="boomSlider" min="-30" max="32" value="0">
+                </div>
+                <div class="ctrl-group">
+                    <div class="ctrl-top"><span>Cargar / Voltear Cucharón (4)</span><span class="ctrl-val" id="bucketTxt">0°</span></div>
+                    <input type="range" id="bucketSlider" min="-45" max="45" value="0">
+                </div>
+                <div class="btn-row">
+                    <button class="cat-btn active" id="digAutoBtn" onclick="excavateCycle()">⛏️ CICLO EXCAVACIÓN AUTO</button>
+                </div>
+            </div>
+            <div class="joystick-pod">
+                <div class="joy-base">
+                    <div class="joy-stick" id="joyRight"><div class="joy-cap"></div></div>
+                </div>
+                <div class="joy-label">JOYSTICK DER<br>(PLUMA / CUCHARÓN)</div>
+            </div>
+        </div>
+    </div>
+
+<script>
+    const isoCanvas = document.getElementById('isoCanvas');
+    const isoCtx = isoCanvas.getContext('2d');
+    const workCanvas = document.getElementById('workCanvas');
+    const workCtx = workCanvas.getContext('2d');
+
+    let tick = 0;
+    let hydraulicLocked = false;
+    let prevBoom = 0, prevStick = 0, prevBucket = 0, prevDrive = 0;
+    let activeAction = 'NEUTRO';
+    let actionTimer = 0;
+    let bucketDirt = 0;
+    let autoDigging = false;
+    let autoStep = 0;
+
+    function resizeCanvases() {
+        isoCanvas.width = isoCanvas.parentElement.clientWidth;
+        isoCanvas.height = isoCanvas.parentElement.clientHeight;
+        workCanvas.width = workCanvas.parentElement.clientWidth;
+        workCanvas.height = workCanvas.parentElement.clientHeight;
+    }
+    window.addEventListener('resize', resizeCanvases);
+    resizeCanvases();
+
+    function toggleLock() {
+        hydraulicLocked = !hydraulicLocked;
+        const btn = document.getElementById('lockBtn');
+        const badge = document.getElementById('lockBadge');
+        if (hydraulicLocked) {
+            btn.classList.add('active');
+            btn.innerText = "🔓 DESBLOQUEAR HIDRÁULICA";
+            badge.innerText = "BLOQUEADO (PILOTO OFF)";
+            badge.style.color = "#ef4444";
+            autoDigging = false;
+        } else {
+            btn.classList.remove('active');
+            btn.innerText = "🔒 TRABA HIDRÁULICA";
+            badge.innerText = "DESBLOQUEADO";
+            badge.style.color = "#22c55e";
+        }
+    }
+
+    function resetMachine() {
+        autoDigging = false;
+        document.getElementById('boomSlider').value = 0;
+        document.getElementById('stickSlider').value = 0;
+        document.getElementById('bucketSlider').value = 0;
+        document.getElementById('driveSlider').value = 0;
+        bucketDirt = 0;
+    }
+
+    function excavateCycle() {
+        if (hydraulicLocked) return;
+        autoDigging = !autoDigging;
+        autoStep = 0;
+    }
+
+    function drawPipe(ctx, pts, color, flowing, reverse = false, width = 3.5) {
+        ctx.save();
+        ctx.strokeStyle = color;
+        ctx.lineWidth = width;
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.beginPath();
+        ctx.moveTo(pts[0][0], pts[0][1]);
+        for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+        ctx.stroke();
+
+        if (flowing) {
+            ctx.strokeStyle = '#ffffff';
+            ctx.lineWidth = 1.8;
+            ctx.setLineDash([4, 8]);
+            ctx.lineDashOffset = reverse ? tick * 1.4 : -tick * 1.4;
+            ctx.stroke();
+        }
+        ctx.restore();
+    }
+
+    function drawISOCylinder(ctx, x, y, w, h, extRatio, colorHead, colorRod, label) {
+        ctx.save();
+        ctx.fillStyle = '#ffffff';
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 1.8;
+        ctx.fillRect(x, y, w, h);
+        ctx.strokeRect(x, y, w, h);
+
+        const pistonY = y + h * (0.25 + extRatio * 0.5);
+        ctx.fillStyle = colorHead;
+        ctx.fillRect(x + 1, y + 1, w - 2, pistonY - y - 1);
+        ctx.fillStyle = colorRod;
+        ctx.fillRect(x + 1, pistonY + 6, w - 2, (y + h) - (pistonY + 6) - 1);
+
+        ctx.fillStyle = '#334155';
+        ctx.fillRect(x + 1, pistonY, w - 2, 6);
+
+        const rodLen = 18 + extRatio * 22;
+        ctx.fillStyle = '#94a3b8';
+        ctx.fillRect(x + w * 0.38, y + h, w * 0.24, rodLen);
+        ctx.strokeRect(x + w * 0.38, y + h, w * 0.24, rodLen);
+
+        ctx.fillStyle = '#0f172a';
+        ctx.font = 'bold 10px Arial';
+        ctx.textAlign = 'center';
+        ctx.fillText(label, x + w / 2, y - 6);
+        ctx.restore();
+    }
+
+    function drawCAT395Schematic(boomRatio, stickRatio, bucketRatio) {
+        const w = isoCanvas.width, h = isoCanvas.height;
+        isoCtx.clearRect(0, 0, w, h);
+
+        isoCtx.strokeStyle = '#e2e8f0';
+        isoCtx.lineWidth = 1;
+        for (let x = 0; x < w; x += 24) { isoCtx.beginPath(); isoCtx.moveTo(x, 0); isoCtx.lineTo(x, h); isoCtx.stroke(); }
+        for (let y = 0; y < h; y += 24) { isoCtx.beginPath(); isoCtx.moveTo(0, y); isoCtx.lineTo(w, y); isoCtx.stroke(); }
+
+        const cx = w * 0.5, cy = h * 0.5;
+        const cHigh = '#e60000';
+        const cPilot = '#ff8c00';
+        const cTank = '#0066cc';
+        const cSuct = '#16a34a';
+        const pilotActive = !hydraulicLocked;
+
+        isoCtx.fillStyle = '#dbeafe'; isoCtx.strokeStyle = '#1e3a8a'; isoCtx.lineWidth = 1.8;
+        isoCtx.fillRect(cx - 210, cy + 95, 55, 32); isoCtx.strokeRect(cx - 210, cy + 95, 55, 32);
+        isoCtx.fillStyle = '#1e3a8a'; isoCtx.font = 'bold 9px Arial';
+        isoCtx.fillText('TANQUE', cx - 202, cy + 114);
+
+        drawPipe(isoCtx, [[cx - 182, cy + 95], [cx - 182, cy + 55], [cx - 120, cy + 55]], cSuct, true);
+        
+        isoCtx.fillStyle = '#fff'; isoCtx.strokeStyle = '#0f172a';
+        isoCtx.beginPath(); isoCtx.arc(cx - 120, cy + 40, 16, 0, Math.PI * 2); isoCtx.fill(); isoCtx.stroke();
+        isoCtx.fillStyle = '#0f172a'; isoCtx.fillText('P1 (24)', cx - 155, cy + 32);
+
+        isoCtx.beginPath(); isoCtx.arc(cx - 120, cy + 75, 16, 0, Math.PI * 2); isoCtx.fill(); isoCtx.stroke();
+        isoCtx.fillText('P2 (23)', cx - 155, cy + 85);
+
+        isoCtx.beginPath(); isoCtx.arc(cx - 120, cy + 112, 12, 0, Math.PI * 2); isoCtx.fill(); isoCtx.stroke();
+        isoCtx.fillText('Piloto (25)', cx - 165, cy + 116);
+
+        drawPipe(isoCtx, [[cx - 108, cy + 112], [cx + 150, cy + 112], [cx + 150, cy + 68]], pilotActive ? cPilot : cTank, pilotActive, false, 2.5);
+
+        isoCtx.fillStyle = '#f1f5f9'; isoCtx.strokeStyle = '#334155'; isoCtx.lineWidth = 2;
+        isoCtx.fillRect(cx - 65, cy + 12, 240, 56);
+        isoCtx.strokeRect(cx - 65, cy + 12, 240, 56);
+        isoCtx.fillStyle = '#0f172a'; isoCtx.font = 'bold 10px Arial';
+        isoCtx.fillText('MAIN CONTROL VALVE (CARRETES DE CONTROL M0177089)', cx - 55, cy + 25);
+
+        const p1Color = ['BOOM_UP', 'BUCKET_CURL', 'TRAVEL'].includes(activeAction) ? cHigh : cTank;
+        const p2Color = ['STICK_OUT', 'STICK_IN', 'BOOM_UP', 'BUCKET_DUMP'].includes(activeAction) ? cHigh : cTank;
+        drawPipe(isoCtx, [[cx - 104, cy + 40], [cx - 65, cy + 40]], p1Color, p1Color === cHigh);
+        drawPipe(isoCtx, [[cx - 104, cy + 75], [cx - 80, cy + 75], [cx - 80, cy + 54], [cx - 65, cy + 54]], p2Color, p2Color === cHigh);
+
+        const spools = [
+            { name: 'PLUMA', x: cx - 35, active: activeAction.includes('BOOM') },
+            { name: 'BRAZO', x: cx + 45, active: activeAction.includes('STICK') },
+            { name: 'CUCHARÓN', x: cx + 125, active: activeAction.includes('BUCKET') }
+        ];
+        spools.forEach(sp => {
+            isoCtx.fillStyle = sp.active ? '#FFCD11' : '#cbd5e1';
+            isoCtx.fillRect(sp.x - 22, cy + 32, 44, 28);
+            isoCtx.strokeRect(sp.x - 22, cy + 32, 44, 28);
+            isoCtx.fillStyle = '#000'; isoCtx.font = 'bold 8px Arial';
+            isoCtx.fillText(sp.name, sp.x - 18, cy + 49);
+        });
+
+        const boomHeadC = activeAction === 'BOOM_UP' ? cHigh : cTank;
+        const boomRodC = activeAction === 'BOOM_DOWN' ? cHigh : cTank;
+        drawPipe(isoCtx, [[cx - 42, cy + 12], [cx - 42, cy - 115], [cx - 75, cy - 115]], boomHeadC, activeAction.includes('BOOM'));
+        drawPipe(isoCtx, [[cx - 28, cy + 12], [cx - 28, cy - 55], [cx - 75, cy - 55]], boomRodC, activeAction.includes('BOOM'), true);
+        drawISOCylinder(isoCtx, cx - 115, cy - 115, 22, 60, boomRatio, boomHeadC, boomRodC, 'Pluma (3)');
+        drawISOCylinder(isoCtx, cx - 88, cy - 115, 22, 60, boomRatio, boomHeadC, boomRodC, 'Pluma (48)');
+
+        const stickHeadC = activeAction === 'STICK_IN' ? cHigh : cTank;
+        const stickRodC = activeAction === 'STICK_OUT' ? cHigh : cTank;
+        drawPipe(isoCtx, [[cx + 38, cy + 12], [cx + 38, cy - 115], [cx + 22, cy - 115]], stickHeadC, activeAction.includes('STICK'));
+        drawPipe(isoCtx, [[cx + 52, cy + 12], [cx + 52, cy - 55], [cx + 22, cy - 55]], stickRodC, activeAction.includes('STICK'), true);
+        drawISOCylinder(isoCtx, cx + 10, cy - 115, 26, 60, stickRatio, stickHeadC, stickRodC, 'Brazo (5)');
+
+        const bktHeadC = activeAction === 'BUCKET_CURL' ? cHigh : cTank;
+        const bktRodC = activeAction === 'BUCKET_DUMP' ? cHigh : cTank;
+        drawPipe(isoCtx, [[cx + 118, cy + 12], [cx + 118, cy - 115], [cx + 102, cy - 115]], bktHeadC, activeAction.includes('BUCKET'));
+        drawPipe(isoCtx, [[cx + 132, cy + 12], [cx + 132, cy - 55], [cx + 102, cy - 55]], bktRodC, activeAction.includes('BUCKET'), true);
+        drawISOCylinder(isoCtx, cx + 90, cy - 115, 26, 60, bucketRatio, bktHeadC, bktRodC, 'Cucharón (4)');
+
+        const travelC = activeAction === 'TRAVEL' ? cHigh : cTank;
+        drawPipe(isoCtx, [[cx + 175, cy + 40], [cx + 215, cy + 40]], travelC, activeAction === 'TRAVEL');
+        isoCtx.fillStyle = activeAction === 'TRAVEL' ? '#FFCD11' : '#fff';
+        isoCtx.beginPath(); isoCtx.arc(cx + 230, cy + 40, 15, 0, Math.PI * 2); isoCtx.fill(); isoCtx.stroke();
+        isoCtx.fillStyle = '#0f172a'; isoCtx.fillText('Orugas', cx + 213, cy + 66);
+    }
+
+    function drawCAT395Scene(boomDeg, stickDeg, bucketDeg, driveX) {
+        const w = workCanvas.width, h = workCanvas.height;
+        workCtx.clearRect(0, 0, w, h);
+
+        const sky = workCtx.createLinearGradient(0, 0, 0, h * 0.72);
+        sky.addColorStop(0, '#1e293b');
+        sky.addColorStop(0.5, '#475569');
+        sky.addColorStop(1, '#94a3b8');
+        workCtx.fillStyle = sky;
+        workCtx.fillRect(0, 0, w, h);
+
+        workCtx.fillStyle = '#334155';
+        workCtx.beginPath();
+        workCtx.moveTo(0, h * 0.65);
+        workCtx.lineTo(w * 0.25, h * 0.38);
+        workCtx.lineTo(w * 0.52, h * 0.58);
+        workCtx.lineTo(w * 0.82, h * 0.34);
+        workCtx.lineTo(w, h * 0.55);
+        workCtx.lineTo(w, h * 0.75);
+        workCtx.lineTo(0, h * 0.75);
+        workCtx.fill();
+
+        const groundY = h * 0.74;
+        workCtx.fillStyle = '#5c4734';
+        workCtx.fillRect(0, groundY, w, h - groundY);
+
+        workCtx.fillStyle = '#785a3c';
+        workCtx.beginPath();
+        workCtx.moveTo(w * 0.58, groundY);
+        workCtx.quadraticCurveTo(w * 0.75, groundY - 55, w, groundY - 45);
+        workCtx.lineTo(w, groundY);
+        workCtx.fill();
+
+        if (bucketDirt > 0.1) {
+            workCtx.fillStyle = '#6b4e31';
+            workCtx.beginPath();
+            workCtx.arc(w * 0.52, groundY, 20 * bucketDirt, Math.PI, 0);
+            workCtx.fill();
+        }
+
+        const exX = w * 0.28 + driveX * 0.6;
+        const exY = groundY;
+
+        workCtx.fillStyle = '#18181b';
+        workCtx.beginPath();
+        workCtx.roundRect(exX - 85, exY - 24, 170, 26, 12);
+        workCtx.fill();
+        workCtx.strokeStyle = '#3f3f46'; workCtx.lineWidth = 2; workCtx.stroke();
+
+        workCtx.fillStyle = '#FFCD11';
+        workCtx.beginPath(); workCtx.arc(exX - 70, exY - 11, 9, 0, Math.PI * 2); workCtx.fill();
+        workCtx.beginPath(); workCtx.arc(exX + 70, exY - 11, 9, 0, Math.PI * 2); workCtx.fill();
+        for (let r = -45; r <= 45; r += 18) {
+            workCtx.beginPath(); workCtx.arc(exX + r, exY - 6, 4.5, 0, Math.PI * 2); workCtx.fill();
+        }
+
+        workCtx.fillStyle = '#52525b';
+        const trackShift = (driveX * 2) % 14;
+        for (let tx = -75 + trackShift; tx <= 75; tx += 14) {
+            workCtx.fillRect(exX + tx, exY - 26, 6, 3);
+            workCtx.fillRect(exX + tx, exY, 6, 3);
+        }
+
+        workCtx.fillStyle = '#FFCD11';
+        workCtx.beginPath();
+        workCtx.roundRect(exX - 82, exY - 72, 145, 44, [14, 4, 4, 4]);
+        workCtx.fill();
+        workCtx.strokeStyle = '#18181b'; workCtx.lineWidth = 2; workCtx.stroke();
+
+        workCtx.fillStyle = '#18181b';
+        workCtx.beginPath();
+        workCtx.moveTo(exX - 80, exY - 56);
+        workCtx.lineTo(exX - 10, exY - 56);
+        workCtx.lineTo(exX - 25, exY - 34);
+        workCtx.lineTo(exX - 80, exY - 34);
+        workCtx.closePath(); workCtx.fill();
+
+        workCtx.fillStyle = '#FFCD11'; workCtx.font = 'bold 12px Arial';
+        workCtx.fillText('CAT', exX - 74, exY - 41);
+        workCtx.fillStyle = '#ffffff'; workCtx.font = 'bold 11px Arial';
+        workCtx.fillText('395', exX - 46, exY - 41);
+
+        workCtx.strokeStyle = '#18181b'; workCtx.lineWidth = 2;
+        workCtx.beginPath();
+        workCtx.moveTo(exX - 72, exY - 72); workCtx.lineTo(exX - 72, exY - 86);
+        workCtx.lineTo(exX - 15, exY - 86); workCtx.lineTo(exX - 15, exY - 72);
+        workCtx.stroke();
+
+        workCtx.fillStyle = '#1f2937';
+        workCtx.beginPath();
+        workCtx.roundRect(exX + 8, exY - 104, 52, 46, [6, 10, 0, 0]);
+        workCtx.fill(); workCtx.stroke();
+
+        workCtx.fillStyle = '#38bdf8';
+        workCtx.fillRect(exX + 32, exY - 99, 24, 34);
+
+        workCtx.fillStyle = '#0f172a';
+        workCtx.beginPath(); workCtx.arc(exX + 40, exY - 85, 5, 0, Math.PI * 2); workCtx.fill();
+        workCtx.fillRect(exX + 35, exY - 79, 10, 14);
+
+        workCtx.save();
+        workCtx.translate(exX + 36, exY - 58);
+
+        const boomRad = (-42 - boomDeg) * Math.PI / 180;
+        workCtx.rotate(boomRad);
+        workCtx.fillStyle = '#FFCD11';
+        workCtx.strokeStyle = '#18181b'; workCtx.lineWidth = 2;
+        workCtx.beginPath();
+        workCtx.moveTo(0, -13);
+        workCtx.lineTo(95, -18);
+        workCtx.lineTo(175, -8);
+        workCtx.lineTo(175, 8);
+        workCtx.lineTo(95, 6);
+        workCtx.lineTo(0, 14);
+        workCtx.closePath(); workCtx.fill(); workCtx.stroke();
+
+        workCtx.fillStyle = '#18181b'; workCtx.fillRect(28, 12, 68, 10);
+        workCtx.fillStyle = '#e2e8f0'; workCtx.fillRect(96, 14, 38 + boomDeg * 0.4, 6);
+
+        workCtx.translate(175, 0);
+        const stickRad = (82 + stickDeg) * Math.PI / 180;
+        workCtx.rotate(stickRad);
+
+        workCtx.fillStyle = '#18181b'; workCtx.fillRect(-85, -24, 62, 9);
+        workCtx.fillStyle = '#e2e8f0'; workCtx.fillRect(-23, -22, 26 + stickDeg * 0.3, 5);
+
+        workCtx.fillStyle = '#FFCD11';
+        workCtx.beginPath();
+        workCtx.moveTo(-18, -10);
+        workCtx.lineTo(125, -6);
+        workCtx.lineTo(125, 6);
+        workCtx.lineTo(-18, 10);
+        workCtx.closePath(); workCtx.fill(); workCtx.stroke();
+
+        workCtx.fillStyle = '#18181b'; workCtx.fillRect(15, -18, 58, 8);
+        workCtx.fillStyle = '#e2e8f0'; workCtx.fillRect(73, -16, 28 + bucketDeg * 0.25, 4);
+
+        workCtx.translate(125, 0);
+        const bucketRad = (35 + bucketDeg) * Math.PI / 180;
+        workCtx.rotate(bucketRad);
+
+        if (bucketDirt > 0) {
+            workCtx.fillStyle = '#785a3c';
+            workCtx.beginPath();
+            workCtx.arc(16, 18, 18 * bucketDirt, 0, Math.PI * 2);
+            workCtx.fill();
+        }
+
+        workCtx.fillStyle = '#27272a';
+        workCtx.strokeStyle = '#FFCD11'; workCtx.lineWidth = 2;
+        workCtx.beginPath();
+        workCtx.moveTo(0, 0);
+        workCtx.lineTo(28, 4);
+        workCtx.quadraticCurveTo(42, 28, 16, 36);
+        workCtx.lineTo(-6, 24);
+        workCtx.closePath(); workCtx.fill(); workCtx.stroke();
+
+        workCtx.fillStyle = '#FFCD11';
+        workCtx.beginPath();
+        workCtx.moveTo(-6, 24); workCtx.lineTo(-16, 30); workCtx.lineTo(-4, 31);
+        workCtx.closePath(); workCtx.fill();
+
+        workCtx.restore();
+    }
+
+    function animate() {
+        tick++;
+
+        if (autoDigging && !hydraulicLocked) {
+            autoStep++;
+            if (autoStep < 50) {
+                document.getElementById('boomSlider').value = -18;
+                document.getElementById('stickSlider').value = -20;
+                document.getElementById('bucketSlider').value = -25;
+            } else if (autoStep < 100) {
+                document.getElementById('stickSlider').value = 18;
+                document.getElementById('bucketSlider').value = 32;
+                bucketDirt = Math.min(1, bucketDirt + 0.025);
+            } else if (autoStep < 150) {
+                document.getElementById('boomSlider').value = 22;
+            } else if (autoStep < 200) {
+                document.getElementById('bucketSlider').value = -38;
+                bucketDirt = Math.max(0, bucketDirt - 0.03);
+            } else {
+                autoStep = 0;
+            }
+        }
+
+        const boomDeg = parseFloat(document.getElementById('boomSlider').value);
+        const stickDeg = parseFloat(document.getElementById('stickSlider').value);
+        const bucketDeg = parseFloat(document.getElementById('bucketSlider').value);
+        const driveX = parseFloat(document.getElementById('driveSlider').value);
+        const rpm = parseFloat(document.getElementById('rpmSlider').value);
+
+        document.getElementById('boomTxt').innerText = boomDeg + '°';
+        document.getElementById('stickTxt').innerText = stickDeg + '°';
+        document.getElementById('bucketTxt').innerText = bucketDeg + '°';
+        document.getElementById('driveTxt').innerText = (driveX / 20).toFixed(1) + ' m';
+        document.getElementById('rpmTxt').innerText = rpm + ' RPM';
+        document.getElementById('rpmVal').innerText = rpm + ' RPM';
+
+        document.getElementById('joyLeft').style.transform = `translate(${stickDeg * 0.4}px, ${-stickDeg * 0.4}px)`;
+        document.getElementById('joyRight').style.transform = `translate(${bucketDeg * 0.35}px, ${-boomDeg * 0.45}px)`;
+
+        if (hydraulicLocked) {
+            activeAction = 'BLOQUEADO';
+            actionTimer = 10;
+        } else if (Math.abs(boomDeg - prevBoom) > 0.1) {
+            activeAction = boomDeg > prevBoom ? 'BOOM_UP' : 'BOOM_DOWN';
+            actionTimer = 18;
+        } else if (Math.abs(stickDeg - prevStick) > 0.1) {
+            activeAction = stickDeg > prevStick ? 'STICK_IN' : 'STICK_OUT';
+            actionTimer = 18;
+        } else if (Math.abs(bucketDeg - prevBucket) > 0.1) {
+            activeAction = bucketDeg > prevBucket ? 'BUCKET_CURL' : 'BUCKET_DUMP';
+            actionTimer = 18;
+        } else if (Math.abs(driveX - prevDrive) > 0.1) {
+            activeAction = 'TRAVEL';
+            actionTimer = 18;
+        } else if (actionTimer > 0) {
+            actionTimer--;
+        } else {
+            activeAction = 'NEUTRO';
+        }
+
+        prevBoom = boomDeg; prevStick = stickDeg; prevBucket = bucketDeg; prevDrive = driveX;
+
+        const baseStandby = Math.round(30 + (rpm - 900) * 0.01);
+        if (hydraulicLocked) {
+            document.getElementById('activeCircuitTag').innerText = 'TRABA ACTIVA';
+            document.getElementById('activeCircuitTag').style.color = '#ef4444';
+            document.getElementById('p1Press').innerText = baseStandby + ' bar';
+            document.getElementById('p2Press').innerText = baseStandby + ' bar';
+            document.getElementById('pilotPress').innerText = '0 bar';
+            document.getElementById('advisorMsg').innerText = '⚠️ Válvula de traba hidráulica cerrada. Sin presión piloto en carretes.';
+        } else if (activeAction === 'NEUTRO') {
+            document.getElementById('activeCircuitTag').innerText = 'CENTRO ABIERTO';
+            document.getElementById('activeCircuitTag').style.color = '#38bdf8';
+            document.getElementById('p1Press').innerText = baseStandby + ' bar';
+            document.getElementById('p2Press').innerText = baseStandby + ' bar';
+            document.getElementById('pilotPress').innerText = '42 bar';
+            document.getElementById('advisorMsg').innerText = 'Bombas P1 y P2 en caudal mínimo. Aceite retorna al tanque por galería central.';
+        } else {
+            const workP = Math.round(180 + (rpm / 2100) * 165);
+            document.getElementById('activeCircuitTag').innerText = activeAction;
+            document.getElementById('activeCircuitTag').style.color = '#FFCD11';
+            document.getElementById('p1Press').innerText = workP + ' bar';
+            document.getElementById('p2Press').innerText = (workP - 12) + ' bar';
+            document.getElementById('pilotPress').innerText = '42 bar';
+            document.getElementById('advisorMsg').innerText = `⚡ Flujo de alta presión activo hacia ${activeAction}. Carrete desplazado por señal piloto.`;
+        }
+
+        const boomRatio = (boomDeg + 30) / 62;
+        const stickRatio = (stickDeg + 35) / 70;
+        const bucketRatio = (bucketDeg + 45) / 90;
+
+        drawCAT395Schematic(boomRatio, stickRatio, bucketRatio);
+        drawCAT395Scene(boomDeg, stickDeg, bucketDeg, driveX);
+
+        requestAnimationFrame(animate);
+    }
+
+    animate();
+</script>
+</body>
+</html>
+"""
+
+components.html(html_cat395, height=840, scrolling=False)
