@@ -587,4 +587,4 @@ html_cat_pro = """
 </html>
 """
 
-components.html(html_cat_full, height=850, scrolling=False)
+components.html(html_cat_pro, height=850, scrolling=False)
